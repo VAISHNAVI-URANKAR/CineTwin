@@ -13,6 +13,7 @@ import requests
 
 from config import Config
 from db import execute, query_all
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
@@ -97,60 +98,73 @@ def sync_trending_from_tmdb(limit: int = 12) -> dict:
             "message": "No movies with TMDB IDs were found.",
         }
 
-    synced = 0
-    failed = 0
-
-    for movie in movies:
+    def fetch_movie(movie):
         tmdb_id = movie.get("tmdb_id")
 
         if not tmdb_id:
-            continue
+            return movie, None
 
         detail = _tmdb_get(f"/movie/{tmdb_id}")
+        return movie, detail
 
-        if not detail:
-            failed += 1
-            continue
+    synced = 0
+    failed = 0
 
-        poster_path = detail.get("poster_path")
-        backdrop_path = detail.get("backdrop_path")
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [
+            executor.submit(fetch_movie, movie)
+            for movie in movies
+        ]
 
-        poster_url = (
-            f"{TMDB_IMAGE_BASE}{poster_path}"
-            if poster_path else ""
-        )
+        for future in as_completed(futures):
+            try:
+                movie, detail = future.result()
 
-        backdrop_url = (
-            f"{TMDB_BACKDROP_BASE}{backdrop_path}"
-            if backdrop_path else ""
-        )
+                if not detail:
+                    failed += 1
+                    continue
 
-        # Preserve existing artwork if TMDB has no image for this movie.
-        execute(
-            """
-            UPDATE movies
-            SET
-                poster_url = CASE
-                    WHEN ? <> '' THEN ?
-                    ELSE poster_url
-                END,
-                backdrop_url = CASE
-                    WHEN ? <> '' THEN ?
-                    ELSE backdrop_url
-                END
-            WHERE id = ?
-            """,
-            (
-                poster_url,
-                poster_url,
-                backdrop_url,
-                backdrop_url,
-                movie["id"],
-            ),
-        )
+                poster_path = detail.get("poster_path")
+                backdrop_path = detail.get("backdrop_path")
 
-        if poster_url:
-            synced += 1
+                poster_url = (
+                    f"{TMDB_IMAGE_BASE}{poster_path}"
+                    if poster_path else ""
+                )
+
+                backdrop_url = (
+                    f"{TMDB_BACKDROP_BASE}{backdrop_path}"
+                    if backdrop_path else ""
+                )
+
+                execute(
+                    """
+                    UPDATE movies
+                    SET
+                        poster_url = CASE
+                            WHEN ? <> '' THEN ?
+                            ELSE poster_url
+                        END,
+                        backdrop_url = CASE
+                            WHEN ? <> '' THEN ?
+                            ELSE backdrop_url
+                        END
+                    WHERE id = ?
+                    """,
+                    (
+                        poster_url,
+                        poster_url,
+                        backdrop_url,
+                        backdrop_url,
+                        movie["id"],
+                    ),
+                )
+
+                if poster_url:
+                    synced += 1
+
+            except Exception:
+                failed += 1
 
     return {
         "synced": synced,
