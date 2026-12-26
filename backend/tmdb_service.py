@@ -76,7 +76,7 @@ def _tmdb_get(endpoint: str, params: Optional[dict] = None) -> Optional[dict]:
         return None
 
 
-def sync_trending_from_tmdb() -> dict:
+def sync_trending_from_tmdb(limit: int = 12) -> dict:
     """Update poster and backdrop URLs for all existing CineTwin movies."""
 
     if not is_tmdb_configured():
