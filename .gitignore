@@ -1,0 +1,29 @@
+# Secrets & environment variables
+.env
+.env.local
+backend/.dev_secret_key
+
+# Local database & uploaded user files
+backend/cinetwin.db
+backend/cinetwin.db-journal
+backend/cinetwin.db-wal
+backend/cinetwin.db-shm
+backend/uploads/
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Node / Vite build artifacts
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
